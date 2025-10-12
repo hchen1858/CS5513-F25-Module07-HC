@@ -37,8 +37,8 @@ export async function updateRestaurantImageReference(
   }
 }
 
-// Placeholder function for updating restaurant rating within a transaction
-// This function is currently not implemented (returns immediately)
+// Inserts a new Firestore document representing the new review
+// Updates number or ratings and average calculated rating
 // Parameters: transaction - Firestore transaction object
 //             docRef - Reference to the document being updated
 //             newRatingDocument - New rating data to be added
@@ -49,18 +49,55 @@ const updateWithRating = async (
   newRatingDocument,
   review
 ) => {
-  // Function body is empty - implementation needed
-  return;
+  const restaurant = await transaction.get(docRef);
+  const data = restaurant.data();
+  const newNumRatings = data?.numRatings ? data.numRatings + 1 : 1;
+  const newSumRating = (data?.sumRating || 0) + Number(review.rating);
+  const newAverage = newSumRating / newNumRatings;
+
+  transaction.update(docRef, {
+    numRatings: newNumRatings,
+    sumRating: newSumRating,
+    avgRating: newAverage,
+  });
+
+  transaction.set(newRatingDocument, {
+    ...review,
+    timestamp: Timestamp.fromDate(new Date()),
+  });
 };
 
-// Placeholder function for adding a review to a restaurant
-// This function is currently not implemented (returns immediately)
+
+// Adds new review to a restaurant,  updating rating
 // Parameters: db - Firestore database instance
 //             restaurantId (string) - ID of the restaurant to add review to
 //             review (object) - Review data to be added
 export async function addReviewToRestaurant(db, restaurantId, review) {
-  // Function body is empty - implementation needed
-  return;
+   if (!restaurantId) {
+                throw new Error("No restaurant ID has been provided.");
+        }
+
+        if (!review) {
+                throw new Error("A valid review has not been provided.");
+        }
+
+        try {
+                const docRef = doc(collection(db, "restaurants"), restaurantId);
+                const newRatingDocument = doc(
+                        collection(db, `restaurants/${restaurantId}/ratings`)
+                );
+
+                // corrected line
+                await runTransaction(db, transaction =>
+                        updateWithRating(transaction, docRef, newRatingDocument, review)
+                );
+        } catch (error) {
+                console.error(
+                        "There was an error adding the rating to the restaurant",
+                        error
+                );
+                throw error;
+        }
 }
 
 // Applies filtering and sorting options to a Firestore query
