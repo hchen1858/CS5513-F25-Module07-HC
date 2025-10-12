@@ -49,18 +49,24 @@ const updateWithRating = async (
   newRatingDocument,
   review
 ) => {
+  // Get the current restaurant document data within the transaction
   const restaurant = await transaction.get(docRef);
   const data = restaurant.data();
+  // Calculate new number of ratings (increment by 1, defautl to 1 if no ratings exist)
   const newNumRatings = data?.numRatings ? data.numRatings + 1 : 1;
+  // Calculate new sum of all ratings adding current rating to existing sum
   const newSumRating = (data?.sumRating || 0) + Number(review.rating);
+  // Calculate new average rating (sum divided by count)
   const newAverage = newSumRating / newNumRatings;
 
+  // Update the restaurant document with new rating statistics
   transaction.update(docRef, {
     numRatings: newNumRatings,
     sumRating: newSumRating,
     avgRating: newAverage,
   });
 
+  // Add the new review document to the ratings subcollection
   transaction.set(newRatingDocument, {
     ...review,
     timestamp: Timestamp.fromDate(new Date()),
@@ -73,29 +79,35 @@ const updateWithRating = async (
 //             restaurantId (string) - ID of the restaurant to add review to
 //             review (object) - Review data to be added
 export async function addReviewToRestaurant(db, restaurantId, review) {
+  // Validate that restaurantID parameter is provided
    if (!restaurantId) {
                 throw new Error("No restaurant ID has been provided.");
         }
-
+        // Validate that review parameter is provided
         if (!review) {
                 throw new Error("A valid review has not been provided.");
         }
 
         try {
+              // Create a reference to the specific restaurant document
                 const docRef = doc(collection(db, "restaurants"), restaurantId);
+                // Create a reference for the new rating document in the ratings subcollection
                 const newRatingDocument = doc(
                         collection(db, `restaurants/${restaurantId}/ratings`)
                 );
 
-                // corrected line
+                // Execute the review addition within a Firestore transaction
+                // This ensures data consistency by undating both the restaurant stats and adding the review atomically
                 await runTransaction(db, transaction =>
                         updateWithRating(transaction, docRef, newRatingDocument, review)
                 );
         } catch (error) {
+                // Log the error for debugging
                 console.error(
                         "There was an error adding the rating to the restaurant",
                         error
                 );
+                // Re-throw error to be handled by the calling function
                 throw error;
         }
 }
